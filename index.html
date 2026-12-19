@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>brain dump. — spill it. gone in 12 hrs.</title>
+<style>
+:root{--bg:#fff6ec;--ink:#191410;--pink:#ff5d8f;--yellow:#ffd23f;--mint:#7be0c3;--card:#fff}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+.ticker{background:var(--ink);color:#fff;padding:8px;overflow:hidden;white-space:nowrap;font-weight:700}
+.ticker span{display:inline-block;animation:tick 18s linear infinite}
+@keyframes tick{to{transform:translateX(-50%)}}
+main{max-width:640px;margin:auto;padding:20px 16px 60px}
+h1{font-size:56px;margin:18px 0 4px;letter-spacing:-2px}
+.sub{font-size:18px;margin:0 0 20px}
+.box,.post{background:var(--card);border:3px solid var(--ink);border-radius:18px;box-shadow:6px 6px 0 var(--ink);padding:16px;margin:16px 0}
+textarea{width:100%;border:2px solid var(--ink);border-radius:12px;padding:12px;font:inherit;resize:vertical}
+.moods{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.moods button{border:2px solid var(--ink);border-radius:999px;background:#fff;padding:6px 12px;font-weight:700;cursor:pointer}
+.moods button.on{background:var(--yellow)}
+.cta{background:var(--pink);color:#fff;border:3px solid var(--ink);border-radius:999px;padding:12px 22px;font-weight:800;font-size:16px;cursor:pointer;box-shadow:4px 4px 0 var(--ink)}
+.tag{display:inline-block;background:var(--mint);border:2px solid var(--ink);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800}
+.meta{font-size:13px;opacity:.75;margin:8px 0}
+.body{font-size:18px;white-space:pre-wrap;word-break:break-word}
+.row{display:flex;gap:10px;align-items:center;margin-top:12px}
+.ghost{border:2px solid var(--ink);background:#fff;border-radius:999px;padding:6px 14px;font-weight:700;cursor:pointer}
+.comment{border-top:2px dashed #ccc;padding:10px 0}
+.small{font-size:13px}.err{color:#c81e3a;font-weight:700}
+</style></head><body>
+<div class="ticker"><span>no login ✦ no judgement ✦ gone in 12 hours ✦ no login ✦ no judgement ✦ gone in 12 hours ✦&nbsp;</span></div>
+<main>
+<h1>brain dump.</h1>
+<p class="sub">spill it. no name attached. gone in 12 hrs.</p>
+<div class="box">
+<textarea id="body" rows="4" maxlength="500" placeholder="what's living in your head rent-free rn?"></textarea>
+<div class="moods" id="moods"></div>
+<button class="cta" id="post">drop it anonymously</button>
+<p class="err" id="err"></p>
+<p class="small">you'll post as <b id="alias"></b> · abuse, links, numbers &amp; handles get blocked · if you're really struggling, call Tele-MANAS <b>14416</b> (free, 24×7) or <b>112</b>.</p>
+</div>
+<div id="feed">loading the feed…</div>
+</main>
+<script>
+// ===== CONFIG: paste your Supabase values here =====
+const SUPABASE_URL = "PASTE_SUPABASE_URL_HERE";
+const SUPABASE_ANON_KEY = "PASTE_SUPABASE_ANON_KEY_HERE";
+// ===================================================
+const H = {apikey:SUPABASE_ANON_KEY, Authorization:"Bearer "+SUPABASE_ANON_KEY, "Content-Type":"application/json"};
+const MOODS=["overthinking","advice pls","random lore","rant","confession","small win"];
+const A=["sleepy","feral","chaotic","soft","dramatic","hungry","lost","main-character"];
+const B=["cloud","raccoon","pigeon","noodle","ghost","potato","moth","gremlin"];
+const alias=()=>A[Math.floor(Math.random()*A.length)]+" "+B[Math.floor(Math.random()*B.length)]+" #"+Math.floor(1000+Math.random()*9000);
+let me=sessionStorage.getItem("alias")||alias(); sessionStorage.setItem("alias",me);
+document.getElementById("alias").textContent=me;
+let mood=MOODS[0];
+const moodsEl=document.getElementById("moods");
+MOODS.forEach(m=>{const b=document.createElement("button");b.textContent=m;if(m===mood)b.className="on";
+ b.onclick=()=>{mood=m;[...moodsEl.children].forEach(x=>x.classList.toggle("on",x.textContent===m))};moodsEl.appendChild(b)});
+const BAD=["chutiya","madarchod","bhenchod","gaandu","randi","fuck","bitch","asshole","bastard","slut","whore","nigger","faggot"];
+function blocked(t){const s=t.toLowerCase().replace(/[^a-z0-9]/g,"");
+ if(BAD.some(w=>s.includes(w)))return "that word's not flying here. rephrase it softer?";
+ if(/https?:|www\.|\.com|\.in\b/.test(t.toLowerCase()))return "no links, bestie.";
+ if(/\d{10}/.test(t.replace(/\D/g,"")))return "no phone numbers. stay anonymous.";
+ if(/@\w+/.test(t))return "no handles. no name attached, remember?";
+ return null}
+const esc=s=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const left=t=>{const ms=new Date(t).getTime()+12*3600e3-Date.now();if(ms<=0)return"vanishing…";
+ const h=Math.floor(ms/3600e3),m=Math.floor(ms%3600e3/60e3);return h?`gone in ${h}h ${m}m`:`gone in ${m}m`};
+async function api(path,opts={}){const r=await fetch(SUPABASE_URL+"/rest/v1/"+path,{headers:H,...opts});
+ if(!r.ok)throw new Error(await r.text());return r.status===204?null:r.json()}
+async function load(){
+ try{
+  const posts=await api("posts?select=*&order=created_at.desc&limit=100");
+  const feed=document.getElementById("feed");
+  if(!posts.length){feed.innerHTML="<p>quiet in here. be the first to spill.</p>";return}
+  feed.innerHTML="";
+  for(const p of posts){
+   const d=document.createElement("div");d.className="post";
+   d.innerHTML=`<span class="tag">${esc(p.mood)}</span>
+    <div class="meta">${esc(p.alias)} · ${left(p.created_at)}</div>
+    <div class="body">${esc(p.body)}</div>
+    <div class="row"><button class="ghost feel">i feel you · ${p.feels}</button>
+    <button class="ghost toggle">replies</button></div><div class="replies" hidden></div>`;
+   d.querySelector(".feel").onclick=async e=>{p.feels++;e.target.textContent="i feel you · "+p.feels;
+     await api("posts?id=eq."+p.id,{method:"PATCH",body:JSON.stringify({feels:p.feels})})};
+   d.querySelector(".toggle").onclick=async()=>{
+     const box=d.querySelector(".replies");box.hidden=!box.hidden;if(box.hidden)return;
+     const cs=await api("comments?post_id=eq."+p.id+"&select=*&order=created_at.asc");
+     box.innerHTML=cs.map(c=>`<div class="comment"><b>${esc(c.alias)}</b><div>${esc(c.body)}</div></div>`).join("")
+      +`<textarea rows="2" maxlength="300" placeholder="drop some advice, no judgement"></textarea>
+        <div class="row"><button class="ghost send">reply anonymously</button></div><p class="err"></p>`;
+     box.querySelector(".send").onclick=async()=>{
+       const t=box.querySelector("textarea").value.trim();const bad=blocked(t);
+       if(!t||bad){box.querySelector(".err").textContent=bad||"say something first";return}
+       await api("comments",{method:"POST",body:JSON.stringify({post_id:p.id,alias:me,body:t})});load()};
+   };
+   feed.appendChild(d);
+  }
+ }catch(e){document.getElementById("feed").textContent="feed couldn't load — check the Supabase config in index.html."}
+}
+document.getElementById("post").onclick=async()=>{
+ const t=document.getElementById("body").value.trim();const err=document.getElementById("err");
+ const bad=blocked(t);if(!t||bad){err.textContent=bad||"spill something first";return}
+ err.textContent="";
+ await api("posts",{method:"POST",body:JSON.stringify({alias:me,mood,body:t})});
+ document.getElementById("body").value="";load();
+};
+load();setInterval(load,60000);
+</script></body></html>
